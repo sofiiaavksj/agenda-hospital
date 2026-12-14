@@ -212,41 +212,86 @@ describe("teléfonos del hospital", () => {
     expect(enlaceLlamar("512336855")).toBe("tel:+56512336855");
     expect(formatoTelefono("6003607777")).toBe("600 360 7777");
     expect(enlaceLlamar("131")).toBe("tel:131");
-    expect(telefonosActivos().map((t) => t.numero)).toEqual(["512336855", "512336336"]);
+    expect(telefonosActivos().slice(0, 2).map((t) => t.numero)).toEqual(["512336855", "512336336"]);
+    expect(telefonosActivos().map((t) => t.numero)).toContain("512336288");
   });
 });
 
-import { calcular, datosEjemplo, resultado } from "@/lib/indicadores";
+import { agregarDiario, resumir, resultado, normalizarEspecialidad, protegido, limpiarComentario, type DatosCrudos } from "@/lib/estadisticas";
+import { datosEjemplo } from "@/lib/ejemplo";
 
-describe("indicadores del panel", () => {
+describe("estadísticas del panel", () => {
   const ahora = new Date("2026-11-20T15:00:00Z");
   const base = { creado_en: "2026-11-01T12:00:00Z", canal: "email", rango: "tarde", especialidad: "Cardiología", anulado_en: null, no_asistira_en: null, asistio: null as boolean | null };
-  it("clasifica cada cita en un resultado", () => {
+  const vacio: DatosCrudos = { recordatorios: [], eventos: [], consultas: [], visitas: [], mensajes: [] };
+  it("clasifica cada cita en un resultado, sin contar las sin respuesta como asistencias", () => {
     expect(resultado({ ...base, cita_en: "2026-11-10T12:00:00Z", asistio: true }, ahora)).toBe("asistio");
     expect(resultado({ ...base, cita_en: "2026-11-10T12:00:00Z", asistio: false }, ahora)).toBe("no_asistio");
     expect(resultado({ ...base, cita_en: "2026-11-10T12:00:00Z" }, ahora)).toBe("sin_respuesta");
-    expect(resultado({ ...base, cita_en: "2026-11-25T12:00:00Z", no_asistira_en: "2026-11-19T12:00:00Z" }, ahora)).toBe("aviso");
     expect(resultado({ ...base, cita_en: "2026-11-25T12:00:00Z" }, ahora)).toBeNull();
+    expect(resultado({ ...base, cita_en: "2026-11-10T12:00:00Z", anulado_en: "2026-11-05T12:00:00Z" }, ahora)).toBeNull();
   });
-  it("calcula tasas y motivos", () => {
-    const k = calcular([
-      { ...base, cita_en: "2026-11-10T12:00:00Z", asistio: true },
-      { ...base, cita_en: "2026-11-11T12:00:00Z", asistio: true },
-      { ...base, cita_en: "2026-11-12T12:00:00Z", asistio: false, motivo: "olvido" },
-      { ...base, cita_en: "2026-11-13T12:00:00Z", no_asistira_en: "2026-11-12T12:00:00Z", motivo: "transporte" },
-      { ...base, cita_en: "2026-11-14T12:00:00Z" },
-    ], ahora, 30);
-    expect(k.citas).toBe(5);
-    expect(k.tasaAsistencia).toBeCloseTo(2 / 3);
-    expect(k.faltaron).toBe(2);
-    expect(k.motivos.map((m) => m.motivo).sort()).toEqual(["olvido", "transporte"]);
-    expect(k.porEspecialidad[0]).toMatchObject({ nombre: "Cardiología", citas: 5, faltaron: 2 });
-    expect(k.semanas.reduce((s, w) => s + w.n.asistio, 0)).toBe(2);
+  it("14 citas con 2 respuestas: la asistencia informada usa 2 como denominador, no 14", () => {
+    const recs = Array.from({ length: 14 }, (_, i) => ({ ...base, cita_en: `2026-11-${String(5 + i).padStart(2, "0")}T12:00:00Z`, asistio: i < 2 ? true : null }));
+    const r = resumir(agregarDiario({ ...vacio, recordatorios: recs }, "2026-10-01", "2026-11-20", ahora));
+    expect(r.citasTotal).toBe(14);
+    expect(r.citas).toEqual({ asistio: 2, aviso: 0, no_asistio: 0, sin_respuesta: 12 });
+    expect(r.respondieron).toBe(2);
+    expect(r.tasaRespuesta).toBeCloseTo(2 / 14);
+  });
+  it("separa avisos anticipados (con 72 h o más) de las inasistencias sin aviso", () => {
+    const recs = [
+      { ...base, cita_en: "2026-11-15T12:00:00Z", no_asistira_en: "2026-11-10T12:00:00Z", motivo: "transporte" },
+      { ...base, cita_en: "2026-11-15T12:00:00Z", no_asistira_en: "2026-11-14T12:00:00Z", motivo: "laboral" },
+      { ...base, cita_en: "2026-11-16T12:00:00Z", asistio: false, motivo: "olvido", asistio_respondido_en: "2026-11-16T16:00:00Z" },
+    ];
+    const r = resumir(agregarDiario({ ...vacio, recordatorios: recs }, "2026-11-01", "2026-11-20", ahora));
+    expect(r.avisos).toEqual({ total: 2, con72: 1, menos72: 1 });
+    expect(r.citas.aviso).toBe(2);
+    expect(r.citas.no_asistio).toBe(1);
+    expect(r.motivos.find((m) => m.motivo === "olvido")).toMatchObject({ antes: 0, despues: 1 });
+    expect(r.motivos.find((m) => m.motivo === "transporte")).toMatchObject({ antes: 1, despues: 0 });
+  });
+  it("calcula la tasa de activación con sesiones de la misma visita y no cuenta visitas repetidas", () => {
+    const ev = (sesion: string, canal: string, tipo = "ingreso") => ({ creado_en: "2026-11-18T13:00:00Z", tipo, sesion, canal });
+    const datos: DatosCrudos = { ...vacio,
+      eventos: [ev("a", "sms"), ev("a", "sms"), ev("b", "sms"), ev("c", "qr"), ev("d", "qr"), ev("a", "sms", "formulario_inicio")],
+      recordatorios: [{ ...base, creado_en: "2026-11-18T13:05:00Z", cita_en: "2026-11-25T12:00:00Z", sesion: "a", canal_acceso: "sms" }],
+    };
+    const r = resumir(agregarDiario(datos, "2026-11-01", "2026-11-20", ahora));
+    const sms = r.canales.find((c) => c.canal === "sms")!, qr = r.canales.find((c) => c.canal === "qr")!;
+    expect(sms).toMatchObject({ ingresos: 2, formularios: 1, sesionesActivaron: 1, activaciones: 1 });
+    expect(sms.tasaActivacion).toBeCloseTo(0.5);
+    expect(qr.tasaActivacion).toBe(0);
+    expect(r.ingresos).toBe(4);
+  });
+  it("suma períodos desde conteos, no promediando porcentajes", () => {
+    const filas = [
+      { fecha: "2026-11-01", metrica: "ingresos", dimension: "sms", valor: 1 }, { fecha: "2026-11-01", metrica: "sesiones_activaron", dimension: "sms", valor: 1 },
+      { fecha: "2026-11-02", metrica: "ingresos", dimension: "sms", valor: 99 }, { fecha: "2026-11-02", metrica: "sesiones_activaron", dimension: "sms", valor: 0 },
+    ];
+    expect(resumir(filas).tasaActivacion).toBeCloseTo(1 / 100); // no (100 % + 0 %) / 2
+  });
+  it("unifica especialidades escritas distinto y protege desgloses pequeños", () => {
+    expect(normalizarEspecialidad(" CARDIOLOGIA ")).toBe("Cardiología");
+    expect(normalizarEspecialidad("cardiología")).toBe("Cardiología");
+    expect(normalizarEspecialidad("LABORATORIO")).toBe("Examen de laboratorio");
+    expect(normalizarEspecialidad("Broncopulmonar")).toBe(normalizarEspecialidad("BRONCOPULMONAR"));
+    expect(protegido(2)).toBe("menos de 3");
+    expect(protegido(0)).toBe("0");
+    expect(protegido(5)).toBe("5");
+    expect(limpiarComentario("llámenme al +56 9 1234 5678 o a ana@correo.cl")).toBe("llámenme al [número] o a [correo]");
   });
   it("los datos de ejemplo siguen la encuesta: el olvido es la primera causa", () => {
-    const k = calcular(datosEjemplo(ahora), ahora, 90);
-    expect(k.citas).toBeGreaterThan(100);
-    expect(k.motivos[0].motivo).toBe("olvido");
+    const d = datosEjemplo(ahora, 120);
+    const r = resumir(agregarDiario(d, "2026-07-01", "2026-11-20", ahora));
+    expect(r.citasTotal).toBeGreaterThan(100);
+    expect(r.motivos[0].motivo).toBe("olvido");
+  });
+  it("programa el aviso de 4 días antes, para alcanzar a avisar con 72 horas", () => {
+    const plan = planificar(new Date("2026-12-20T12:00:00Z"), "manana", ["cuatro_dias", "un_dia"], new Date("2026-12-01T12:00:00Z"));
+    const cuatro = plan.find((p) => p.tipo === "cuatro_dias")!;
+    expect((new Date("2026-12-20T12:00:00Z").getTime() - cuatro.enviarEn.getTime()) / 3_600_000).toBeGreaterThan(72);
   });
 });
 

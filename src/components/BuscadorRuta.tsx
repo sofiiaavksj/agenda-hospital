@@ -4,6 +4,7 @@ import { HOSPITAL, mapsUrl, uberUrl, completarDireccion as completar } from "@/d
 import type { Sugerencia } from "@/lib/direcciones";
 import { horaSalida, minutosViaje, MINUTOS_ANTES } from "@/lib/salida";
 import { IconoReloj } from "@/components/Iconos";
+import { registrar } from "@/lib/registro";
 
 export interface Sector { id: string; etiqueta: string; texto: string; lat?: number; lon?: number }
 interface Seleccion { titulo: string; texto: string; sectorId?: string; lat?: number; lon?: number }
@@ -57,6 +58,8 @@ export function BuscadorRuta({ inicial, sectores, hora: horaInicial }: { inicial
   ];
 
   function elegir(s: Seleccion) {
+    // Sólo se cuenta el sector elegido o que se buscó una dirección; la dirección no se guarda.
+    registrar({ tipo: "transporte_opcion", detalle: s.sectorId ? `sector:${s.sectorId}` : "direccion" });
     setSeleccion(s);
     setConsulta(s.titulo);
     setAbierto(false);
@@ -142,12 +145,12 @@ export function BuscadorRuta({ inicial, sectores, hora: horaInicial }: { inicial
           <p className="text-base text-azul">Ruta desde</p>
           <p className="text-xl font-bold">{seleccion.titulo}</p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <a href={mapsUrl(seleccion.texto)} target="_blank" rel="noopener noreferrer" className="btn-primary py-4 text-lg sm:col-span-2">
+            <a onClick={() => registrar({ tipo: "transporte_opcion", detalle: "google_maps" })} href={mapsUrl(seleccion.texto)} target="_blank" rel="noopener noreferrer" className="btn-primary py-4 text-lg sm:col-span-2">
               Ver la ruta en transporte público (Google Maps)
             </a>
-            <a href={uberUrl({ lat: seleccion.lat, lon: seleccion.lon, texto: seleccion.titulo })} target="_blank" rel="noopener noreferrer" className="btn-secondary py-3">Pedir un Uber</a>
-            <a href={HOSPITAL.ubicateUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary py-3">Colectivos en vivo (Ubícate)</a>
-            <a href={HOSPITAL.moovitUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary py-3 sm:col-span-2">Ver en Moovit</a>
+            <a onClick={() => registrar({ tipo: "transporte_opcion", detalle: "uber" })} href={uberUrl({ lat: seleccion.lat, lon: seleccion.lon, texto: seleccion.titulo })} target="_blank" rel="noopener noreferrer" className="btn-secondary py-3">Pedir un Uber</a>
+            <a onClick={() => registrar({ tipo: "transporte_opcion", detalle: "ubicate" })} href={HOSPITAL.ubicateUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary py-3">Colectivos en vivo (Ubícate)</a>
+            <a onClick={() => registrar({ tipo: "transporte_opcion", detalle: "moovit" })} href={HOSPITAL.moovitUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary py-3 sm:col-span-2">Ver en Moovit</a>
           </div>
           {seleccion.sectorId && (
             <a href={`/como-llegar/${seleccion.sectorId}`} className="link mt-4 inline-block">Ver líneas y paraderos escritos para {seleccion.titulo}</a>
@@ -191,8 +194,8 @@ export function BuscadorRuta({ inicial, sectores, hora: horaInicial }: { inicial
         </section>
       ) : (
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <a href={mapsUrl()} target="_blank" rel="noopener noreferrer" className="btn-secondary py-4 text-lg">Ruta desde donde estoy ahora</a>
-          <a href={HOSPITAL.ubicateUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary py-4 text-lg">Colectivos en vivo (Ubícate)</a>
+          <a onClick={() => registrar({ tipo: "transporte_opcion", detalle: "google_maps_ubicacion" })} href={mapsUrl()} target="_blank" rel="noopener noreferrer" className="btn-secondary py-4 text-lg">Ruta desde donde estoy ahora</a>
+          <a onClick={() => registrar({ tipo: "transporte_opcion", detalle: "ubicate" })} href={HOSPITAL.ubicateUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary py-4 text-lg">Colectivos en vivo (Ubícate)</a>
         </div>
       )}
     </div>

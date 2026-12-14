@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { AlLlegar, BotonesApps, Paraderos, Ruta } from "@/components/Transporte";
+import { AlLlegar, BotonesApps, Paraderos, Ruta, NotaTransporte } from "@/components/Transporte";
 import { sitio } from "@/config/sitio";
 import { textoCanales } from "@/lib/canales";
 import { cookies } from "next/headers";
@@ -36,17 +36,18 @@ export default async function Page(props: { params: Promise<{ origen: string }>;
         {o.opciones.map((op, i) => <Ruta key={i} op={op} origen={o.nombre} />)}
       </div>
 
-      <div className="mt-10"><AlLlegar texto={sitio.totem} /></div>
-
       <section className="mt-10">
         <h2 className="mb-3 text-2xl font-bold">Paraderos cerca del hospital</h2>
         <Paraderos />
+        <NotaTransporte />
       </section>
 
       <section className="mt-10">
         <h2 className="mb-3 text-2xl font-bold">Antes de salir</h2>
         <ul className="list-disc space-y-1 pl-6">{CONSEJOS.map((c) => <li key={c}>{c}</li>)}</ul>
       </section>
+
+      <div className="mt-10"><AlLlegar texto={sitio.totem} /></div>
 
       {!yaTieneRecordatorio && (
         <section className="mt-10 rounded-2xl border-2 border-azul bg-white p-5">

@@ -35,7 +35,7 @@ export async function anular(f: FormData) {
   const { sb, id, path } = await cargar(f);
   await sb.from("recordatorios").update({ anulado_en: new Date().toISOString() }).eq("id", id).is("anulado_en", null);
   await sb.from("mensajes").update({ estado: "omitido" }).eq("recordatorio_id", id).eq("estado", "pendiente");
-  redirect(`${path}?ok=${encodeURIComponent("Listo, no le enviaremos más avisos para esta hora.")}`);
+  redirect(`${path}?ok=${encodeURIComponent("Listo, desactivamos los recordatorios. Recuerde: esto no cancela su hora en el hospital.")}`);
 }
 
 export async function responderAsistencia(f: FormData) {

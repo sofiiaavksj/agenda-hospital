@@ -36,6 +36,7 @@ export async function despachar(sb: SupabaseClient, m: { id: string; recordatori
     enlaceTransporte: enlaceTransporte(base, r),
     totem: sitio.totem,
     llevar: r.llevar,
+    enlaceTelefonos: `${base}/informacion`,
   });
   const res = await enviar(r.canal, r.contacto, asunto, texto);
   await sb.from("mensajes").update({

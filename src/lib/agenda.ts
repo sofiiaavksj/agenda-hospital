@@ -6,7 +6,7 @@ import { DAY, HOUR, chileDateKey, fromChileLocal } from "./time";
  * La tarea programada corre cada hora, así que el aviso llega dentro del rango.
  */
 export type Rango = "manana" | "tarde" | "noche";
-export type Aviso = "dos_dias" | "un_dia" | "mismo_dia";
+export type Aviso = "cuatro_dias" | "dos_dias" | "un_dia" | "mismo_dia";
 export type TipoMensaje = "confirmacion" | Aviso | "post_cita";
 
 export const RANGOS: Record<Rango, { label: string; hora: string }> = {
@@ -16,6 +16,7 @@ export const RANGOS: Record<Rango, { label: string; hora: string }> = {
 };
 
 export const AVISOS: Record<Aviso, string> = {
+  cuatro_dias: "4 días antes (alcanza a avisar al hospital con 72 horas si no podrá ir)",
   dos_dias: "2 días antes",
   un_dia: "1 día antes",
   mismo_dia: "El mismo día, unas 3 horas antes",
@@ -34,6 +35,10 @@ export function planificar(citaEn: Date, rango: Rango, avisos: Aviso[], ahora = 
   const plan: MensajePlan[] = [{ tipo: "confirmacion", enviarEn: ahora }];
   const margen = 30 * 60_000;
 
+  if (avisos.includes("cuatro_dias")) {
+    const t = enDia(citaEn, 4, RANGOS[rango].hora);
+    if (t.getTime() > ahora.getTime() + margen) plan.push({ tipo: "cuatro_dias", enviarEn: t });
+  }
   if (avisos.includes("dos_dias")) {
     const t = enDia(citaEn, 2, RANGOS[rango].hora);
     if (t.getTime() > ahora.getTime() + margen) plan.push({ tipo: "dos_dias", enviarEn: t });

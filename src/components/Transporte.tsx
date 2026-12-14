@@ -1,4 +1,5 @@
 import { MODO_LABEL, type Opcion, PARADEROS, HOSPITAL, mapsUrl, uberUrl } from "@/data/transporte";
+import { EnlaceApp } from "./EnlaceApp";
 
 /** Letrero de línea, como el que llevan las micros en el parabrisas. */
 export function Linea({ texto }: { texto: string }) {
@@ -11,9 +12,13 @@ export function Linea({ texto }: { texto: string }) {
   );
 }
 
-export function PorVerificar({ ok }: { ok: boolean }) {
-  return ok ? null : (
-    <span className="rounded-full bg-sol-soft px-2.5 py-0.5 text-sm font-bold text-sol-ink">Por verificar</span>
+/** Única aclaración sobre la información de transporte (reemplaza las etiquetas por dato). */
+export function NotaTransporte() {
+  return (
+    <p className="mt-3 text-base text-ink-soft">
+      Paraderos y recorridos referenciales, recopilados desde Moovit. Los recorridos y tiempos de viaje pueden variar:
+      para la información más actual, abra la ruta en Google Maps o Moovit.
+    </p>
   );
 }
 
@@ -33,7 +38,6 @@ export function Ruta({ op, origen }: { op: Opcion; origen: string }) {
         <div className="flex items-center gap-2">
           {op.minutos && <span className="font-bold">{op.minutos} min aprox.</span>}
           {op.tarifa && <span className="text-ink-soft">{op.tarifa}</span>}
-          <PorVerificar ok={op.verificado} />
         </div>
       </div>
       <ol className="relative ml-2 border-l-4 border-azul/25">
@@ -55,12 +59,12 @@ export function Ruta({ op, origen }: { op: Opcion; origen: string }) {
 export function BotonesApps({ origen }: { origen?: string }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <a href={mapsUrl(origen)} target="_blank" rel="noopener noreferrer" className="btn-primary py-4 text-lg sm:col-span-2">
+      <EnlaceApp href={mapsUrl(origen)} opcion={origen ? "google_maps" : "google_maps_ubicacion"} className="btn-primary py-4 text-lg sm:col-span-2">
         {origen ? "Ver ruta en transporte público (Google Maps)" : "Ruta desde donde estoy (Google Maps)"}
-      </a>
-      <a href={uberUrl()} target="_blank" rel="noopener noreferrer" className="btn-secondary py-4 text-lg">Pedir un Uber</a>
-      <a href={HOSPITAL.ubicateUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary py-4 text-lg">Colectivos en vivo (Ubícate)</a>
-      <a href={HOSPITAL.moovitUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary py-4 text-lg sm:col-span-2">Ver en Moovit</a>
+      </EnlaceApp>
+      <EnlaceApp href={uberUrl()} opcion="uber" className="btn-secondary py-4 text-lg">Pedir un Uber</EnlaceApp>
+      <EnlaceApp href={HOSPITAL.ubicateUrl} opcion="ubicate" className="btn-secondary py-4 text-lg">Colectivos en vivo (Ubícate)</EnlaceApp>
+      <EnlaceApp href={HOSPITAL.moovitUrl} opcion="moovit" className="btn-secondary py-4 text-lg sm:col-span-2">Ver en Moovit</EnlaceApp>
     </div>
   );
 }
@@ -86,7 +90,6 @@ export function Paraderos() {
         <li key={p.nombre} className="px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-bold">{p.nombre}</p>
-            <PorVerificar ok={p.verificado} />
           </div>
           <p className="text-base text-ink-soft">{p.distancia}</p>
           <div className="mt-2 flex flex-wrap gap-2">{p.lineas.map((l) => <Linea key={l} texto={l} />)}</div>

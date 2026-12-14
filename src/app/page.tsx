@@ -56,10 +56,10 @@ export default async function Inicio(props: { searchParams: Promise<Record<strin
       <nav aria-label="Qué quiere hacer" className="-mt-24 grid gap-4">
         {opciones.map((o) => (
           <Link key={o.href} href={o.href}
-            className={`flex items-center gap-4 rounded-2xl border-2 p-4 shadow-[0_6px_0_0_#0B2A66] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_#0B2A66] sm:p-5 ${o.estilo}`}>
+            className={`flex items-center gap-4 rounded-2xl border-2 shadow-[0_6px_0_0_#0B2A66] transition-transform active:translate-y-1 active:shadow-[0_2px_0_0_#0B2A66] ${o.href === "/recordatorio" ? "p-5 sm:p-6" : "p-4 sm:p-5"} ${o.estilo}`}>
             <span className={`inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-xl ${o.iconoEstilo}`}>{o.icono}</span>
             <span className="min-w-0 flex-1">
-              <span className="block text-2xl font-bold leading-tight">{o.titulo}</span>
+              <span className={`block font-bold leading-tight ${o.href === "/recordatorio" ? "text-[1.75rem] sm:text-3xl" : "text-2xl"}`}>{o.titulo}</span>
               <span className="mt-1 block text-base leading-snug opacity-80">{o.detalle}</span>
             </span>
             <Flecha className="h-7 w-7 shrink-0" />
@@ -67,9 +67,9 @@ export default async function Inicio(props: { searchParams: Promise<Record<strin
         ))}
       </nav>
 
-      <p className="mt-10 rounded-2xl bg-azul-soft px-5 py-4 text-lg">
-        ¿La hora es de un familiar? También puede pedir el recordatorio por él o ella: sólo necesita el celular o correo donde quiere recibirlo.
-      </p>
+      <Link href="/recordatorio" className="mt-10 block rounded-2xl bg-azul-soft px-5 py-4 text-lg hover:bg-[#d9e6ff]">
+        <strong>¿La hora es de un familiar?</strong> También puede activar el recordatorio por él o ella: sólo necesita el celular o correo donde quiere recibirlo. <span className="font-bold text-azul underline underline-offset-4">Activar para un familiar</span>
+      </Link>
     </Shell>
   );
 }

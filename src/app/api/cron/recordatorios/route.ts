@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/supabase";
 import { despachar } from "@/lib/despacho";
+import { consolidar, depurar } from "@/lib/consolidacion";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,9 +15,11 @@ function autorizado(req: NextRequest) {
 }
 
 /**
- * Tarea programada (cada hora): envía los avisos vencidos y borra los datos
- * de citas con más de 30 días. Toma los mensajes de forma atómica, por lo que
- * dos ejecuciones simultáneas no duplican envíos.
+ * Tarea programada (cada hora):
+ *  1. Envía los avisos vencidos (toma los mensajes de forma atómica: dos
+ *     ejecuciones simultáneas no duplican envíos).
+ *  2. Consolida las estadísticas de los últimos 29 días en el historial.
+ *  3. Borra los datos de citas con más de 30 días, sólo si su día quedó consolidado.
  */
 export async function GET(req: NextRequest) {
   if (!autorizado(req)) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -33,9 +36,12 @@ export async function GET(req: NextRequest) {
     resumen[estado ?? "omitido"] = (resumen[estado ?? "omitido"] ?? 0) + 1;
   }
 
-  const limite = new Date(Date.now() - 30 * 24 * 3_600_000).toISOString();
-  const { count: borrados } = await sb.from("recordatorios").delete({ count: "exact" }).lt("cita_en", limite);
-  await sb.from("consultas_transporte").delete().lt("creado_en", new Date(Date.now() - 365 * 24 * 3_600_000).toISOString());
+  const consolidacion = await consolidar(sb);
+  const depuracion = await depurar(sb, consolidacion);
 
-  return NextResponse.json({ ok: true, procesados: (lote ?? []).length, resumen, borrados: borrados ?? 0 });
+  return NextResponse.json({
+    ok: true, procesados: (lote ?? []).length, resumen,
+    historial: { ok: consolidacion.ok, filas: consolidacion.filas, detalle: consolidacion.detalle },
+    borrados: depuracion.borrados, retenidos: depuracion.retenidos,
+  });
 }

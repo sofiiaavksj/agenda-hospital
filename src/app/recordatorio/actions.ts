@@ -9,6 +9,7 @@ import { crearToken, hashIp } from "@/lib/token";
 import { despachar } from "@/lib/despacho";
 import { canalesActivos, type Canal } from "@/lib/canales";
 import { leerLlevar } from "@/lib/llevar";
+import { COOKIE_CANAL, COOKIE_SID, esCanal, esSid } from "@/lib/sesion";
 
 export interface Estado { error?: string; campo?: string }
 
@@ -68,7 +69,13 @@ export async function crearRecordatorio(_: Estado, f: FormData): Promise<Estado>
   const llevar = leerLlevar(f.getAll("llevar").map(String), s(f, "llevar_otro"));
   // Se intenta con todas las columnas; si alguna migración aún no se ejecuta en
   // Supabase, se guarda sin las columnas que faltan (la página sigue funcionando).
+  // Sesión anónima y canal de acceso (SMS, QR u otro), para las estadísticas por canal.
+  const galletas = await cookies();
+  const sid = galletas.get(COOKIE_SID)?.value;
+  const canalCookie = galletas.get(COOKIE_CANAL)?.value;
+  const canal_acceso = fuente === "sms" ? "sms" : esCanal(canalCookie) ? canalCookie : "otro";
   const intentos = [
+    { ...base, direccion_origen: direccion, fuente, llevar, sesion: esSid(sid) ? sid : null, canal_acceso },
     { ...base, direccion_origen: direccion, fuente, llevar },
     { ...base, direccion_origen: direccion, fuente },
     base,
@@ -77,19 +84,22 @@ export async function crearRecordatorio(_: Estado, f: FormData): Promise<Estado>
   let error: { message: string } | null = null;
   for (const fila of intentos) {
     ({ data: r, error } = await sb.from("recordatorios").insert(fila).select("id").single());
-    if (!error || !/llevar|direccion_origen|fuente|column/i.test(error.message)) break;
+    if (!error || !/llevar|direccion_origen|fuente|sesion|canal_acceso|column/i.test(error.message)) break;
   }
   if (error || !r) return { error: "No se pudo registrar. Intente nuevamente." };
 
   const plan = planificar(citaEn, rango, avisos);
-  await sb.from("mensajes").insert(plan.map((p) => ({
-    recordatorio_id: r.id, tipo: p.tipo, enviar_en: p.enviarEn.toISOString(),
+  const filas = (lista: typeof plan) => lista.map((p) => ({
+    recordatorio_id: r!.id, tipo: p.tipo, enviar_en: p.enviarEn.toISOString(),
     // La confirmación se envía ahora mismo: se reserva como "enviado" para que la tarea no la repita.
     estado: p.tipo === "confirmacion" ? "enviado" : "pendiente",
-  })));
+  }));
+  const { error: errMsgs } = await sb.from("mensajes").insert(filas(plan));
+  // Si la migración de diciembre aún no se ejecuta, el aviso de 4 días no existe: se programa el resto.
+  if (errMsgs) await sb.from("mensajes").insert(filas(plan.filter((p) => p.tipo !== "cuatro_dias")));
   const { data: conf } = await sb.from("mensajes").select("id, recordatorio_id, tipo").eq("recordatorio_id", r.id).eq("tipo", "confirmacion").single();
   if (conf) await despachar(sb, conf);
 
-  (await cookies()).set(COOKIE_RECORDATORIO, "1", { ...COOKIE_RECORDATORIO_OPCIONES, secure: process.env.NODE_ENV === "production" });
+  galletas.set(COOKIE_RECORDATORIO, "1", { ...COOKIE_RECORDATORIO_OPCIONES, secure: process.env.NODE_ENV === "production" });
   redirect(`/r/${crearToken(r.id)}?nuevo=1`);
 }

@@ -14,6 +14,8 @@ export interface DatosMensaje {
   totem?: string;
   /** Lo que debe llevar, además de la cédula (texto guardado en el recordatorio). */
   llevar?: string | null;
+  /** Página de teléfonos del hospital. */
+  enlaceTelefonos?: string;
 }
 
 /** Textos cortos, una idea por mensaje, con enlaces a la gestión y a cómo llegar. */
@@ -23,7 +25,7 @@ export function redactar(tipo: TipoMensaje, d: DatosMensaje): { asunto: string; 
   const cuando = `el ${formatDateLong(d.citaEn)} a las ${formatTime(d.citaEn)}`;
   const donde = d.lugar ? `\nLugar: ${d.lugar}.` : "";
   const llegar = `\n\nCómo llegar y a qué hora salir: ${d.enlaceTransporte}`;
-  const gestion = `\nSi no podrá ir o quiere anular los avisos: ${d.enlaceGestion}`;
+  const gestion = `\nSi no podrá ir o quiere desactivar los avisos: ${d.enlaceGestion}`;
   const totem = d.totem ? `\n${d.totem}` : "";
   const lleve = `\nNo olvide: ${textoLlevar(d.llevar)}.`;
   switch (tipo) {
@@ -31,6 +33,11 @@ export function redactar(tipo: TipoMensaje, d: DatosMensaje): { asunto: string; 
       return {
         asunto: "Recordatorio registrado",
         texto: `${hola} Registramos un recordatorio para ${que} en ${d.hospital}, ${cuando}.${donde}${lleve}\nLe avisaremos antes de la cita.${llegar}${gestion}\n\nPara que nuestros avisos no lleguen a correo no deseado, agregue esta dirección a sus contactos.\nSi usted no pidió este recordatorio, anúlelo en el enlace.`,
+      };
+    case "cuatro_dias":
+      return {
+        asunto: "Su hora es en 4 días",
+        texto: `${hola} Le recordamos ${que} en ${d.hospital}, ${cuando}.${donde}${lleve}\n\nSi no podrá asistir, avise al hospital antes de que falten 72 horas (3 días): así otro paciente puede usar esa hora. Teléfonos: ${d.enlaceTelefonos ?? ""}${llegar}${gestion}`,
       };
     case "dos_dias":
       return { asunto: "Su hora es en 2 días", texto: `${hola} Le recordamos ${que} en ${d.hospital}, ${cuando}.${donde}${lleve}${llegar}${gestion}` };

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/supabase";
+import { COOKIE_CANAL, COOKIE_SID, OPCIONES_COOKIE, esSid, nuevoSid } from "@/lib/sesion";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,9 @@ export async function GET(req: NextRequest) {
   destino.searchParams.set("fuente", "sms");
   try { await db().from("visitas").insert({ fuente: "sms" }); } catch { /* no bloquea */ }
   const res = NextResponse.redirect(destino, 303);
+  // Esta visita llegó por el SMS: el ingreso, la activación y las llamadas se atribuyen a ese canal.
+  res.cookies.set(COOKIE_CANAL, "sms", OPCIONES_COOKIE);
+  if (!esSid(req.cookies.get(COOKIE_SID)?.value)) res.cookies.set(COOKIE_SID, nuevoSid(), OPCIONES_COOKIE);
   res.headers.set("Referrer-Policy", "no-referrer");
   res.headers.set("Cache-Control", "no-store");
   return res;

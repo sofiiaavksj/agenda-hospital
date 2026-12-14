@@ -1,29 +1,22 @@
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
-import { BotonesLlamar } from "@/components/Telefonos";
-import { EMERGENCIAS, formatoTelefono, enlaceLlamar } from "@/data/contactos";
+import { Aviso72, GuiaTelefonos } from "@/components/Telefonos";
 import { HOSPITAL } from "@/data/transporte";
 import { sitio } from "@/config/sitio";
+import { obtenerContactos } from "@/lib/contactos";
 
 export const metadata = { title: "Teléfonos y ayuda" };
+export const dynamic = "force-dynamic";
 
-/** Preguntas frecuentes: cada una dice qué hacer, en una o dos frases. */
+/** Dudas frecuentes que no se resuelven con un teléfono. */
 const PREGUNTAS = [
   {
-    p: "Quiero cancelar mi hora",
-    r: "Llame al hospital al número que corresponda a su hora (nueva o control). Avisar con tiempo permite que otro paciente use esa hora.",
+    p: "¿Desactivar los recordatorios cancela mi hora?",
+    r: "No. Desactivar los recordatorios sólo detiene nuestros avisos. Su hora sigue reservada en el hospital hasta que usted llame para cancelarla.",
   },
   {
-    p: "Quiero cambiar mi hora a otro día",
-    r: "Llame al mismo número de su hora y pida una nueva fecha. Si ya tenía un recordatorio aquí, anúlelo desde el enlace que le llegó y cree uno nuevo con la fecha nueva.",
-  },
-  {
-    p: "No sé si mi hora es nueva o de control",
-    r: "Es nueva si es la primera vez que la atienden en esa especialidad. Si ya fue antes y le dieron otra hora para seguir, es de control (repetida).",
-  },
-  {
-    p: "Tengo una duda sobre mi atención",
-    r: "Llame al número de su tipo de hora. Para dudas de salud fuera del horario del hospital, puede llamar a Salud Responde.",
+    p: "Avisé en esta página que no podré ir. ¿Ya está cancelada?",
+    r: "No. Ese aviso nos ayuda a conocer las causas de inasistencia, pero no cancela la hora. Para liberarla, llame al hospital.",
   },
   {
     p: "¿Qué llevo el día de mi hora?",
@@ -31,7 +24,8 @@ const PREGUNTAS = [
   },
 ];
 
-export default function Page() {
+export default async function Page() {
+  const { lista } = await obtenerContactos();
   return (
     <Shell back={{ href: "/", label: "Inicio" }}>
       <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Teléfonos y ayuda</h1>
@@ -39,12 +33,12 @@ export default function Page() {
         Para cancelar, cambiar o consultar por su hora, llame al {sitio.hospital}. Toque un número para llamar.
       </p>
 
-      <section className="mt-6">
-        <BotonesLlamar />
-      </section>
+      <Aviso72 className="mt-5" />
+
+      <GuiaTelefonos contactos={lista} />
 
       <section className="mt-10">
-        <h2 className="mb-3 text-2xl font-bold">¿Qué necesita hacer?</h2>
+        <h2 className="mb-3 text-xl font-bold">Dudas frecuentes</h2>
         <div className="grid gap-3">
           {PREGUNTAS.map((x) => (
             <details key={x.p} className="group rounded-2xl border-2 border-line bg-white open:border-azul">
@@ -61,19 +55,7 @@ export default function Page() {
       <section className="mt-10 rounded-2xl bg-azul-dark p-5 text-white">
         <h2 className="text-xl font-bold">Dirección del hospital</h2>
         <p className="mt-1 text-white/85">{HOSPITAL.direccion}.</p>
-        <Link href="/como-llegar" className="mt-4 inline-flex rounded-xl bg-sol px-5 py-3 font-bold text-ink hover:bg-white">Ver cómo llegar</Link>
-      </section>
-
-      <section className="mt-10">
-        <h2 className="mb-3 text-xl font-bold">En una emergencia</h2>
-        <ul className="divide-y divide-line rounded-2xl border border-line bg-white">
-          {EMERGENCIAS.map((e) => (
-            <li key={e.numero} className="flex items-center justify-between gap-3 px-5 py-3">
-              <span>{e.titulo}</span>
-              <a href={enlaceLlamar(e.numero)} className="link whitespace-nowrap text-lg">{formatoTelefono(e.numero)}</a>
-            </li>
-          ))}
-        </ul>
+        <Link href="/como-llegar" className="mt-4 inline-flex min-h-[3rem] items-center rounded-xl bg-sol px-5 py-3 font-bold text-ink hover:bg-white">Cómo llegar al hospital</Link>
       </section>
     </Shell>
   );

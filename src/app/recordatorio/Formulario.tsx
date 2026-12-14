@@ -3,6 +3,7 @@ import { useActionState, useEffect, useRef, useState, startTransition } from "re
 import { crearRecordatorio, type Estado } from "./actions";
 import type { Prellenado } from "@/lib/prellenado";
 import { LLEVAR_OPCIONES } from "@/lib/llevar";
+import { registrar } from "@/lib/registro";
 
 interface Props {
   hoy: string;
@@ -24,6 +25,19 @@ const CANALES = [
   { value: "email", label: "Correo", ayuda: "Correo electrónico", placeholder: "nombre@correo.cl" },
 ];
 
+/** Título numerado de cada sección del formulario (es una secuencia de pasos). */
+function Paso({ n, titulo, opcional, children }: { n: number; titulo: string; opcional?: boolean; children?: React.ReactNode }) {
+  return (
+    <legend className="mb-4 flex w-full items-center gap-3">
+      <span aria-hidden className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-azul-dark text-lg font-bold text-sol">{n}</span>
+      <span className="text-2xl font-bold leading-tight">
+        <span className="sr-only">Paso {n}: </span>{titulo}{opcional && <span className="text-lg font-normal text-ink-soft"> (opcional)</span>}{children}
+      </span>
+    </legend>
+  );
+}
+const seccion = "rounded-2xl border border-line bg-white p-4 sm:p-6";
+
 const tile = "flex cursor-pointer items-center gap-3 rounded-xl border-2 border-line bg-white px-4 py-3 has-[:checked]:border-azul has-[:checked]:bg-azul-soft";
 
 export function Formulario({ hoy, especialidades, rangos, avisos, inicial, direccionInicial, fuente, canales }: Props) {
@@ -36,12 +50,16 @@ export function Formulario({ hoy, especialidades, rangos, avisos, inicial, direc
     if (estado.error) { alerta.current?.scrollIntoView({ behavior: "smooth", block: "center" }); alerta.current?.focus(); }
   }, [estado]);
   const c = CANALES.find((x) => x.value === canal)!;
+  // Cuenta (sin datos personales) que la persona empezó a completar el formulario.
+  const iniciado = useRef(false);
+  const alIniciar = () => { if (!iniciado.current) { iniciado.current = true; registrar({ tipo: "formulario_inicio" }); } };
   const err = (campo: string) => estado.campo === campo;
 
   return (
     <form
-      className="space-y-10"
+      className="space-y-6"
       noValidate
+      onFocusCapture={alIniciar}
       // Se envía con onSubmit (no con action) para que, si hay un error, el formulario conserve lo escrito.
       onSubmit={(e) => {
         e.preventDefault();
@@ -53,8 +71,8 @@ export function Formulario({ hoy, especialidades, rangos, avisos, inicial, direc
       <input type="text" name="sitio_web" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
       <input type="hidden" name="fuente" value={fuente} />
 
-      <fieldset>
-        <legend className="mb-3 text-2xl font-bold">Su hora</legend>
+      <fieldset className={seccion}>
+        <Paso n={1} titulo="Datos de su hora médica" />
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="label">Fecha</span>
             <input type="date" name="fecha" required min={hoy} defaultValue={inicial.fecha} className={`field ${err("fecha") ? "border-risk-alto" : ""}`} /></label>
@@ -74,23 +92,8 @@ export function Formulario({ hoy, especialidades, rangos, avisos, inicial, direc
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend className="mb-1 text-2xl font-bold">¿Qué debe llevar ese día? <span className="text-lg font-normal text-ink-soft">(opcional)</span></legend>
-        <p className="mb-3 text-ink-soft">Se lo recordamos en cada aviso. La cédula de identidad se la recordamos siempre.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {LLEVAR_OPCIONES.map((o) => (
-            <label key={o} className={tile}>
-              <input type="checkbox" name="llevar" value={o} className="h-5 w-5 shrink-0 accent-azul" />
-              {o}
-            </label>
-          ))}
-        </div>
-        <label className="mt-3 block"><span className="label">Otra cosa</span>
-          <input name="llevar_otro" maxLength={120} defaultValue={inicial.llevar} placeholder="Ej.: ir en ayunas, ir acompañado" className="field" /></label>
-      </fieldset>
-
-      <fieldset>
-        <legend className="mb-3 text-2xl font-bold">Cómo le avisamos</legend>
+      <fieldset className={seccion}>
+        <Paso n={2} titulo="Cómo y cuándo le avisamos" />
         {opciones.length > 1 ? (
           <div className="grid gap-3 sm:grid-cols-3">
             {opciones.map((x) => (
@@ -109,10 +112,7 @@ export function Formulario({ hoy, especialidades, rangos, avisos, inicial, direc
         {canal !== "email" && <p className="mt-2 text-base text-ink-soft">Si su número no es chileno, escríbalo con el código de su país, por ejemplo +58 o +51.</p>}
         <label className="mt-4 block"><span className="label">Nombre <span className="font-normal text-ink-soft">(opcional, para saludarle)</span></span>
           <input name="nombre" maxLength={80} autoComplete="given-name" defaultValue={inicial.nombre} className="field" /></label>
-      </fieldset>
-
-      <fieldset>
-        <legend className="mb-3 text-2xl font-bold">Cuándo le avisamos</legend>
+        <p className="mb-3 mt-6 font-bold">¿Cuándo quiere los avisos?</p>
         <div className="grid gap-3">
           {avisos.map((a) => (
             <label key={a.value} className={tile}>
@@ -132,8 +132,23 @@ export function Formulario({ hoy, especialidades, rangos, avisos, inicial, direc
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend className="mb-1 text-2xl font-bold">Desde dónde viaja <span className="text-lg font-normal text-ink-soft">(opcional)</span></legend>
+      <fieldset className={seccion}>
+        <Paso n={3} titulo="Qué llevar: documentos e indicaciones" opcional />
+        <p className="mb-3 text-ink-soft">Se lo recordamos en cada aviso. La cédula de identidad se la recordamos siempre.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {LLEVAR_OPCIONES.map((o) => (
+            <label key={o} className={tile}>
+              <input type="checkbox" name="llevar" value={o} className="h-5 w-5 shrink-0 accent-azul" />
+              {o}
+            </label>
+          ))}
+        </div>
+        <label className="mt-3 block"><span className="label">Otra cosa</span>
+          <input name="llevar_otro" maxLength={120} defaultValue={inicial.llevar} placeholder="Ej.: ir en ayunas, ir acompañado" className="field" /></label>
+      </fieldset>
+
+      <fieldset className={seccion}>
+        <Paso n={4} titulo="Desde dónde viaja, para orientarle" opcional />
         <p className="mb-3 text-ink-soft">Escriba su dirección y el aviso incluirá la ruta hasta el hospital.</p>
         <label className="block"><span className="sr-only">Dirección</span>
           <input name="direccion" maxLength={150} autoComplete="street-address" defaultValue={direccionInicial}

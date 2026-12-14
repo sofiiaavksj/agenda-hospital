@@ -13,7 +13,9 @@ import { enlaceTransporte } from "@/lib/despacho";
 import { CamposMotivo } from "@/components/Motivos";
 import { MOTIVOS, MOTIVOS_ANTES, MOTIVOS_DESPUES, esMotivo } from "@/lib/motivos";
 import { anular, noPodreIr, responderAsistencia } from "./actions";
-import { BotonesLlamar } from "@/components/Telefonos";
+import { BotonesLlamar, Aviso72 } from "@/components/Telefonos";
+import { obtenerContactos } from "@/lib/contactos";
+import { paraNecesidad } from "@/data/contactos";
 import { IrA } from "@/components/IrA";
 import { AgregarCalendario } from "@/components/AgregarCalendario";
 import { CompartirCita } from "@/components/CompartirCita";
@@ -25,7 +27,7 @@ export const metadata = { title: "Mi recordatorio", referrer: "no-referrer", rob
 export const dynamic = "force-dynamic";
 
 const TIPO: Record<string, string> = {
-  confirmacion: "Confirmación de registro", dos_dias: "Aviso 2 días antes", un_dia: "Aviso 1 día antes",
+  confirmacion: "Confirmación de registro", cuatro_dias: "Aviso 4 días antes", dos_dias: "Aviso 2 días antes", un_dia: "Aviso 1 día antes",
   mismo_dia: "Aviso el mismo día", post_cita: "Pregunta: ¿pudo asistir?",
 };
 const CANAL: Record<string, string> = { whatsapp: "WhatsApp", sms: "mensaje de texto", email: "correo" };
@@ -43,6 +45,10 @@ export default async function Page(props: { params: Promise<{ token: string }>; 
     return <Shell><h1 className="text-2xl font-bold">Este recordatorio ya no existe</h1><p className="mt-2 text-ink-soft">Los datos se borran 30 días después de la cita.</p><Link href="/recordatorio" className="btn-primary mt-6">Crear un recordatorio</Link></Shell>;
   }
   const pasada = new Date(r.cita_en) <= new Date();
+  const horasRestantes = (new Date(r.cita_en).getTime() - Date.now()) / 3_600_000;
+  const limite72 = new Date(new Date(r.cita_en).getTime() - 72 * 3_600_000);
+  const { lista: contactos } = await obtenerContactos();
+  const agendamiento = paraNecesidad(contactos, "cancelar");
   const origen = r.origen ? origenPorId(r.origen) : undefined;
   const hidden = <input type="hidden" name="token" value={params.token} />;
   const rutaLlegar = enlaceTransporte("", r);
@@ -74,7 +80,7 @@ export default async function Page(props: { params: Promise<{ token: string }>; 
         </div>
         <div className={`flex w-28 shrink-0 flex-col items-center justify-center gap-1 border-l-2 border-dashed border-line p-3 text-center sm:w-36 ${
           r.anulado_en || r.no_asistira_en ? "bg-zinc-100 text-zinc-600" : "bg-azul-soft text-azul"}`}>
-          <span className="text-lg font-bold leading-tight">{r.anulado_en ? "Avisos anulados" : r.no_asistira_en ? "No asistirá" : pasada ? "Cita pasada" : "Avisos activos"}</span>
+          <span className="text-lg font-bold leading-tight">{r.anulado_en ? "Recordatorios desactivados" : r.no_asistira_en ? "No asistirá" : pasada ? "Cita pasada" : "Avisos activos"}</span>
           {!pasada && <span className="text-base first-letter:uppercase">{relativeDays(r.cita_en)}</span>}
         </div>
       </div>
@@ -135,9 +141,10 @@ export default async function Page(props: { params: Promise<{ token: string }>; 
       {/* "No podré ir": la plataforma no puede liberar la hora; orienta a llamar al hospital. */}
       {(searchParams.aviso || r.no_asistira_en) && !pasada && (
         <section id="aviso" tabIndex={-1} className="mt-8 scroll-mt-4 rounded-2xl border-2 border-sol bg-sol-soft p-5 outline-none">
-          <h2 className="text-2xl font-bold">Avise al hospital para liberar su hora</h2>
-          <p className="mt-2">Ya no le enviaremos recordatorios. Para que otro paciente pueda usar su hora, llame al hospital al número que corresponda a su hora:</p>
-          <div className="mt-4"><BotonesLlamar compacto /></div>
+          <h2 className="text-2xl font-bold">Ahora llame al hospital para cancelar su hora</h2>
+          <p className="mt-2">Registramos su aviso y ya no le enviaremos recordatorios, pero <strong>su hora sigue reservada</strong> hasta que llame al hospital. Así otro paciente podrá usarla.</p>
+          <p className="mt-2">{horasRestantes >= 72 ? `Hágalo antes del ${formatDateLong(limite72)} a las ${formatTime(limite72)} (72 horas antes de su cita).` : "Faltan menos de 72 horas para su cita: llame igual, le indicarán qué hacer."}</p>
+          <div className="mt-4"><BotonesLlamar contactos={agendamiento} necesidad="cancelar" compacto /></div>
         </section>
       )}
 
@@ -177,26 +184,35 @@ export default async function Page(props: { params: Promise<{ token: string }>; 
       )}
 
       {!pasada && !r.anulado_en && (
-        <section className="mt-10 space-y-3">
+        <section className="mt-10 space-y-3" aria-labelledby="t-no-ire">
           {!r.no_asistira_en && (
-            <details className="rounded-xl border-2 border-line bg-white">
-              <summary className="cursor-pointer list-none px-5 py-4 text-center text-lg font-bold">No podré ir a esta hora</summary>
-              <form action={noPodreIr} className="space-y-4 border-t border-line px-5 py-4">
-                {hidden}
-                <CamposMotivo opciones={MOTIVOS_ANTES} pregunta="¿Por qué no podrá asistir?" />
-                <SubmitButton className="btn-primary w-full py-3">Avisar que no podré ir</SubmitButton>
-              </form>
-            </details>
+            <>
+              <h2 id="t-no-ire" className="text-xl font-bold">¿No podrá asistir?</h2>
+              <Aviso72 />
+              <p className="text-base">{horasRestantes >= 72
+                ? <>Para su hora, el plazo es hasta el <strong>{formatDateLong(limite72)} a las {formatTime(limite72)}</strong>.</>
+                : <>Faltan menos de 72 horas para su cita. Llame igual al hospital: le indicarán qué hacer.</>}</p>
+              <BotonesLlamar contactos={agendamiento} necesidad="cancelar" compacto />
+              <details className="rounded-xl border-2 border-line bg-white">
+                <summary className="cursor-pointer list-none px-5 py-4 text-center text-lg font-bold">Contarnos por qué no podrá ir</summary>
+                <form action={noPodreIr} className="space-y-4 border-t border-line px-5 py-4">
+                  {hidden}
+                  <p className="text-base text-ink-soft">Esto nos ayuda a mejorar y detiene los recordatorios. <strong>No cancela su hora:</strong> para cancelarla, llame al hospital.</p>
+                  <CamposMotivo opciones={MOTIVOS_ANTES} pregunta="¿Por qué no podrá asistir?" />
+                  <SubmitButton className="btn-primary w-full py-3">Enviar aviso</SubmitButton>
+                </form>
+              </details>
+            </>
           )}
           <details className="rounded-xl border border-line bg-white">
-            <summary className="cursor-pointer list-none px-5 py-4 font-bold">Anular los avisos</summary>
+            <summary className="cursor-pointer list-none px-5 py-4 font-bold">Desactivar los recordatorios</summary>
             <form action={anular} className="border-t border-line px-5 py-4">
               {hidden}
-              <p className="mb-3 text-ink-soft">No le enviaremos más mensajes sobre esta hora. Esto no cancela su hora en el hospital.</p>
-              <SubmitButton className="btn-danger">Anular avisos</SubmitButton>
+              <p className="mb-3"><strong>Desactivar los recordatorios no cancela su hora médica.</strong> Sólo dejaremos de enviarle mensajes. Para cancelar su hora, llame al hospital.</p>
+              <SubmitButton className="btn-danger">Desactivar recordatorios</SubmitButton>
             </form>
           </details>
-          <p className="pt-2 text-base text-ink-soft">¿Necesita cancelar o cambiar su hora? <Link href="/informacion" className="link">Vea los teléfonos del hospital</Link>. Si la fecha cambió, anule estos avisos y <Link href="/recordatorio" className="link">cree un recordatorio nuevo</Link>.</p>
+          <p className="pt-2 text-base text-ink-soft">¿Cambió la fecha de su hora? Desactive estos recordatorios y <Link href="/recordatorio" className="link">cree uno nuevo</Link>. <Link href="/informacion" className="link">Todos los teléfonos del hospital</Link>.</p>
         </section>
       )}
     </Shell>
