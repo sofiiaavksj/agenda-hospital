@@ -164,3 +164,94 @@ export function Embudo({ etapas }: { etapas: { label: string; n: number; nota?: 
     </ol>
   );
 }
+
+/** Dona simple: cada parte con su nombre, cantidad y porcentaje en la leyenda. */
+export function Dona({ partes, centro, subtitulo }: { partes: { label: string; n: number; color: string }[]; centro: string; subtitulo: string }) {
+  const [activa, setActiva] = useState<number | null>(null);
+  const total = partes.reduce((s, p) => s + p.n, 0);
+  const R = 70, ancho = 22, C = 2 * Math.PI * R, sep = partes.filter((p) => p.n > 0).length > 1 ? 2 : 0;
+  let acumulado = 0;
+  return (
+    <div className="flex flex-col items-center gap-5 sm:flex-row">
+      <svg viewBox="0 0 180 180" className="h-44 w-44 shrink-0" role="img" aria-label={`${centro} ${subtitulo}`}>
+        <circle cx="90" cy="90" r={R} fill="none" stroke="#EEF2F8" strokeWidth={ancho} />
+        {total > 0 && partes.map((p, i) => {
+          const largo = (p.n / total) * C;
+          const el = largo > 0 ? (
+            <circle key={p.label} cx="90" cy="90" r={R} fill="none" stroke={p.color} strokeWidth={activa === i ? ancho + 6 : ancho}
+              strokeDasharray={`${Math.max(0, largo - sep)} ${C}`} strokeDashoffset={-acumulado} transform="rotate(-90 90 90)"
+              onMouseEnter={() => setActiva(i)} onMouseLeave={() => setActiva(null)} style={{ transition: "stroke-width .15s" }}>
+              <title>{`${p.label}: ${p.n} (${fmtPct(p.n / total)})`}</title>
+            </circle>
+          ) : null;
+          acumulado += largo;
+          return el;
+        })}
+        <text x="90" y="90" textAnchor="middle" fill="#0F1D3A" style={{ font: "700 30px inherit" }}>{activa !== null ? partes[activa].n : centro}</text>
+        <text x="90" y="112" textAnchor="middle" fill="#46526B" style={{ font: "400 12px inherit" }}>{activa !== null ? partes[activa].label.toLowerCase() : subtitulo}</text>
+      </svg>
+      <ul className="w-full min-w-0 flex-1 space-y-2 text-sm">
+        {partes.map((p) => (
+          <li key={p.label} className="flex items-center gap-2">
+            <span aria-hidden className="h-3 w-3 shrink-0 rounded-sm" style={{ background: p.color }} />
+            <span className="flex-1">{p.label}</span>
+            <span className="font-bold tabular-nums">{p.n}</span>
+            <span className="w-12 text-right tabular-nums text-ink-soft">{fmtPct(total ? p.n / total : null)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Líneas por día (por ejemplo, ingresos y recordatorios activados), con detalle al pasar el mouse. */
+export function Lineas({ dias, series }: { dias: string[]; series: { label: string; color: string; valores: number[] }[] }) {
+  const [activo, setActivo] = useState<number | null>(null);
+  const max = Math.max(4, ...series.flatMap((s) => s.valores));
+  const bruto = max / 4, base = Math.pow(10, Math.floor(Math.log10(bruto)));
+  const marca = [1, 2, 2.5, 5, 10].map((m) => m * base).find((m) => m >= bruto && Number.isInteger(m)) ?? Math.ceil(bruto);
+  const tope = marca * 4;
+  const W = 640, H = 220, izq = 36, der = 10, abajo = 26, arriba = 10;
+  const ancho = W - izq - der, alto = H - abajo - arriba;
+  const x = (i: number) => izq + (dias.length <= 1 ? ancho / 2 : (i / (dias.length - 1)) * ancho);
+  const y = (v: number) => arriba + alto - (v / tope) * alto;
+  const cadaN = Math.ceil(dias.length / 8);
+  if (series.every((s) => s.valores.every((v) => v === 0))) return <p className="text-ink-soft">Sin registros en este período.</p>;
+  return (
+    <div className="relative">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={series.map((s) => s.label).join(" y ") + " por día"}
+        onMouseLeave={() => setActivo(null)}>
+        {[0, 1, 2, 3, 4].map((k) => (
+          <g key={k}>
+            <line x1={izq} x2={W - der} y1={y(k * marca)} y2={y(k * marca)} stroke="#E3E9F3" />
+            <text x={izq - 6} y={y(k * marca) + 4} textAnchor="end" fontSize="11" fill="#46526B">{k * marca}</text>
+          </g>
+        ))}
+        {dias.map((d, i) => i % cadaN === 0 && <text key={d} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : i >= dias.length - cadaN ? "end" : "middle"} fontSize="11" fill="#46526B">{etiquetaPeriodo(d)}</text>)}
+        {activo !== null && <line x1={x(activo)} x2={x(activo)} y1={arriba} y2={arriba + alto} stroke="#9AA5B8" strokeDasharray="3 3" />}
+        {series.map((s) => (
+          <g key={s.label}>
+            <polyline fill="none" stroke={s.color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" points={s.valores.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />
+            {activo !== null && <circle cx={x(activo)} cy={y(s.valores[activo])} r={5} fill={s.color} stroke="#fff" strokeWidth={2} />}
+          </g>
+        ))}
+        {dias.map((d, i) => (
+          <rect key={d} x={x(i) - ancho / Math.max(1, dias.length - 1) / 2} y={arriba} width={ancho / Math.max(1, dias.length - 1)} height={alto} fill="transparent"
+            onMouseEnter={() => setActivo(i)} onClick={() => setActivo(i)} />
+        ))}
+      </svg>
+      {activo !== null && (
+        <div className="pointer-events-none absolute top-0 z-10 w-52 rounded-lg border border-line bg-white p-3 text-sm shadow-lg"
+          style={{ left: `clamp(0px, calc(${(x(activo) / W) * 100}% - 104px), calc(100% - 13rem))` }}>
+          <p className="mb-1 font-bold">{etiquetaPeriodo(dias[activo])}</p>
+          {series.map((s) => (
+            <p key={s.label} className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} /><span className="flex-1">{s.label}</span><strong className="tabular-nums">{s.valores[activo]}</strong></p>
+          ))}
+        </div>
+      )}
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {series.map((s) => <li key={s.label} className="flex items-center gap-2"><span aria-hidden className="h-1 w-5 rounded" style={{ background: s.color }} />{s.label}</li>)}
+      </ul>
+    </div>
+  );
+}

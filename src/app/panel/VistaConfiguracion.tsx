@@ -1,24 +1,23 @@
 import { db } from "@/lib/supabase";
 import { obtenerContactos } from "@/lib/contactos";
-import { traerHistorial } from "@/lib/consolidacion";
 import { canalesActivos } from "@/lib/canales";
 import { formatDateTime } from "@/lib/time";
 import { CATEGORIAS, NECESIDADES, formatoTelefono, type Contacto, type Necesidad } from "@/data/contactos";
 import { BarrasH } from "@/components/panel/Graficos";
-import { Advertencia, Tarjeta, fmtFecha } from "./comun";
+import { Advertencia, Tarjeta } from "./comun";
 import { guardarContacto, cambiarActivo } from "./acciones";
 import type { Resumen } from "@/lib/estadisticas";
 
-const ESTADO: Record<string, { label: string; ayuda: string }> = {
+export const ESTADO: Record<string, { label: string; ayuda: string }> = {
   enviado: { label: "Enviado", ayuda: "Entregado al servicio de correo o de mensajería: envío real." },
   simulado: { label: "Simulado", ayuda: "Generado en modo de prueba: no se envió a nadie." },
   fallido: { label: "Falló", ayuda: "El servicio de envío lo rechazó; vea el detalle del error abajo." },
   omitido: { label: "Omitido", ayuda: "No se envió porque ya no correspondía: recordatorios desactivados, aviso de no asistencia o cita ya pasada." },
   pendiente: { label: "Pendiente", ayuda: "Programado para enviarse más adelante." },
 };
-const TIPO: Record<string, string> = { confirmacion: "Confirmación", cuatro_dias: "Aviso 4 días antes", dos_dias: "Aviso 2 días antes", un_dia: "Aviso 1 día antes", mismo_dia: "Aviso del mismo día", post_cita: "Encuesta «¿Pudo asistir?»" };
-const CANAL: Record<string, string> = { whatsapp: "WhatsApp", sms: "SMS", email: "Correo" };
-const RANGO: Record<string, string> = { manana: "Mañana (9:00 a 12:00)", tarde: "Tarde (15:00 a 18:00)", noche: "Noche (19:00 a 21:00)" };
+export const TIPO: Record<string, string> = { confirmacion: "Confirmación", cuatro_dias: "Aviso 4 días antes", dos_dias: "Aviso 2 días antes", un_dia: "Aviso 1 día antes", mismo_dia: "Aviso del mismo día", post_cita: "Encuesta «¿Pudo asistir?»" };
+export const CANAL: Record<string, string> = { whatsapp: "WhatsApp", sms: "SMS", email: "Correo" };
+export const RANGO: Record<string, string> = { manana: "Mañana (9:00 a 12:00)", tarde: "Tarde (15:00 a 18:00)", noche: "Noche (19:00 a 21:00)" };
 
 function FormContacto({ c }: { c?: Contacto }) {
   const campo = "field text-base";
@@ -49,17 +48,9 @@ function FormContacto({ c }: { c?: Contacto }) {
   );
 }
 
-export async function VistaConfiguracion({ r, ok, error }: { r: Resumen; ok?: string; error?: string }) {
+/** Administración de teléfonos (página aparte de las estadísticas). */
+export async function AdminContactos({ ok, error }: { ok?: string; error?: string }) {
   const { lista, desdeBase } = await obtenerContactos({ incluirInactivos: true });
-  const sb = db();
-  const [{ data: ultimos }, historial] = await Promise.all([
-    sb.from("mensajes").select("tipo, estado, error, enviado_en, recordatorio:recordatorios(canal)").neq("estado", "pendiente").order("enviado_en", { ascending: false }).limit(15),
-    traerHistorial(sb, "2100-01-01", "2100-01-01"),
-  ]);
-  const totalMsgs = r.mensajes.reduce((s, m) => s + m.n, 0);
-  const porEstado = new Map<string, number>();
-  for (const m of r.mensajes) { const e = m.k.split("|")[1]; porEstado.set(e, (porEstado.get(e) ?? 0) + m.n); }
-  const correoReal = !!(process.env.SMTP_USER && process.env.SMTP_PASS) || !!process.env.RESEND_API_KEY;
 
   return (
     <div className="space-y-8">
@@ -102,12 +93,20 @@ export async function VistaConfiguracion({ r, ok, error }: { r: Resumen; ok?: st
           </details>
         )}
       </section>
+    </div>
+  );
+}
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-2xl font-bold">Funcionamiento de la plataforma</h2>
-          <p className="text-ink-soft">Últimos 30 días. Información técnica para supervisar los avisos y el historial.</p>
-        </div>
+/** Funcionamiento técnico de los recordatorios (apartado desplegable del panel). */
+export async function Funcionamiento({ r, esEjemplo }: { r: Resumen; esEjemplo: boolean }) {
+  const { data: ultimos } = esEjemplo ? { data: [] as any[] } :
+    await db().from("mensajes").select("tipo, estado, error, enviado_en, recordatorio:recordatorios(canal)").neq("estado", "pendiente").order("enviado_en", { ascending: false }).limit(10);
+  const totalMsgs = r.mensajes.reduce((s, m) => s + m.n, 0);
+  const porEstado = new Map<string, number>();
+  for (const m of r.mensajes) { const e = m.k.split("|")[1]; porEstado.set(e, (porEstado.get(e) ?? 0) + m.n); }
+  const correoReal = !!(process.env.SMTP_USER && process.env.SMTP_PASS) || !!process.env.RESEND_API_KEY;
+  return (
+    <div className="space-y-4">
         <p className="rounded-xl bg-white p-4 text-sm ring-1 ring-line">
           Modo de envío actual: <strong>{correoReal ? "real" : "simulado (prueba)"}</strong>. Medios ofrecidos a los pacientes: {canalesActivos().map((c) => CANAL[c]).join(", ")}.
           {" "}WhatsApp y SMS se activan sólo con la versión avanzada (servicio pagado).
@@ -150,25 +149,6 @@ export async function VistaConfiguracion({ r, ok, error }: { r: Resumen; ok?: st
             {(ultimos ?? []).length === 0 && <li className="py-2 text-ink-soft">Sin avisos procesados.</li>}
           </ul>
         </Tarjeta>
-        <Tarjeta titulo="Historial estadístico (consolidación automática)"
-          nota="Cada hora, la tarea programada guarda los conteos de los últimos 29 días, verifica lo guardado y sólo entonces borra los datos personales con más de 30 días.">
-          {!historial.disponible ? <Advertencia>El historial aún no está activo: falta ejecutar la migración de diciembre.</Advertencia> : (
-            <>
-              <p className="text-sm">Historial completo desde: <strong>{historial.cobertura ? fmtFecha(historial.cobertura) : "aún sin días consolidados"}</strong>.
-                {" "}Conservación: {process.env.HISTORIAL_MESES ? `${process.env.HISTORIAL_MESES} meses (HISTORIAL_MESES)` : "sin límite definido (el hospital puede fijarlo con HISTORIAL_MESES)"}.</p>
-              <ul className="mt-3 divide-y divide-line text-sm">
-                {historial.ultimas.map((u: any, i: number) => (
-                  <li key={i} className="flex flex-wrap justify-between gap-2 py-2">
-                    <span>{formatDateTime(u.ejecutado_en)}: <strong className={u.ok ? "text-risk-bajo" : "text-risk-alto"}>{u.ok ? "correcta" : "con error"}</strong></span>
-                    <span className="text-ink-soft">{u.detalle}{u.borrados ? `; ${u.borrados} registros personales borrados` : ""}</span>
-                  </li>
-                ))}
-                {historial.ultimas.length === 0 && <li className="py-2 text-ink-soft">Todavía no se ejecuta la consolidación.</li>}
-              </ul>
-            </>
-          )}
-        </Tarjeta>
-      </section>
     </div>
   );
 }

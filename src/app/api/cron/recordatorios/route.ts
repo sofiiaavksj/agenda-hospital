@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/supabase";
 import { despachar } from "@/lib/despacho";
-import { consolidar, depurar } from "@/lib/consolidacion";
+import { depurar } from "@/lib/datos-panel";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,8 +18,7 @@ function autorizado(req: NextRequest) {
  * Tarea programada (cada hora):
  *  1. Envía los avisos vencidos (toma los mensajes de forma atómica: dos
  *     ejecuciones simultáneas no duplican envíos).
- *  2. Consolida las estadísticas de los últimos 29 días en el historial.
- *  3. Borra los datos de citas con más de 30 días, sólo si su día quedó consolidado.
+ *  2. Borra los datos de citas con más de 30 días (política vigente).
  */
 export async function GET(req: NextRequest) {
   if (!autorizado(req)) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -36,12 +35,6 @@ export async function GET(req: NextRequest) {
     resumen[estado ?? "omitido"] = (resumen[estado ?? "omitido"] ?? 0) + 1;
   }
 
-  const consolidacion = await consolidar(sb);
-  const depuracion = await depurar(sb, consolidacion);
-
-  return NextResponse.json({
-    ok: true, procesados: (lote ?? []).length, resumen,
-    historial: { ok: consolidacion.ok, filas: consolidacion.filas, detalle: consolidacion.detalle },
-    borrados: depuracion.borrados, retenidos: depuracion.retenidos,
-  });
+  const { borrados } = await depurar(sb);
+  return NextResponse.json({ ok: true, procesados: (lote ?? []).length, resumen, borrados });
 }

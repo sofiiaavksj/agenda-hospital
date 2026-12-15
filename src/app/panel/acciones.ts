@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { sesionValida } from "./comun";
 
-const volver = (msg: string, error = false) => redirect(`/panel?tab=configuracion&${error ? "error" : "ok"}=${encodeURIComponent(msg)}#telefonos`);
+const volver = (msg: string, error = false) => redirect(`/panel/configuracion?${error ? "error" : "ok"}=${encodeURIComponent(msg)}`);
 const txt = (f: FormData, k: string, max: number) => String(f.get(k) ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const digitos = (v: string) => v.replace(/\D/g, "");
 

@@ -329,3 +329,32 @@ describe("Uber", () => {
     expect(new URL(uberUrl()).searchParams.get("pickup")).toBe("my_location");
   });
 });
+
+import ExcelJS from "exceljs";
+import { crearExcel } from "@/lib/excel";
+
+describe("Excel del panel", () => {
+  it("tiene las 7 hojas y los mismos indicadores que el panel, sin datos personales", async () => {
+    const ahora = new Date("2026-12-14T15:00:00Z");
+    const d = datosEjemplo(ahora, 40);
+    const filas = agregarDiario(d, "2026-11-15", "2026-12-14", ahora);
+    const r = resumir(filas);
+    const buf = await crearExcel({ r, filas, desde: "2026-11-15", hasta: "2026-12-14", dias: 30, ejemplo: true, generado: ahora });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["1. Resumen general", "2. Utilización y canales", "3. Asistencia y especialidad", "4. Motivos", "5. Contactos", "6. Transporte", "7. Funcionamiento"]);
+    const res = wb.getWorksheet("1. Resumen general")!;
+    const valor = (indicador: string) => { let v: unknown; res.eachRow((row) => { if (row.getCell(1).value === indicador) v = row.getCell(2).value; }); return v; };
+    expect(valor("Ingresos a la plataforma")).toBe(r.ingresos);
+    expect(valor("Recordatorios activados")).toBe(r.activaciones);
+    expect(valor("Avisos anticipados de no asistencia")).toBe(r.avisos.total);
+    expect(valor("Intentos de contacto")).toBe(r.contactos.clics);
+    expect(valor("Citas transcurridas")).toBe(r.citasTotal);
+    expect(String(res.getCell("A3").value)).toContain("EJEMPLO");
+    const todo = wb.worksheets.map((w) => { const t: string[] = []; w.eachRow((row) => row.eachCell((c) => t.push(String(c.value)))); return t.join(" "); }).join(" ");
+    expect(todo).not.toMatch(/@|Pedí la hora|Tuve que cuidar/); // sin correos ni comentarios
+    const diario = wb.getWorksheet("2. Utilización y canales")!;
+    let suma = 0; diario.eachRow((row) => { if (/^\d{2}-\d{2}-\d{4}$/.test(String(row.getCell(1).value))) suma += Number(row.getCell(6).value); });
+    expect(suma).toBe(r.ingresos); // los conteos diarios suman el total del panel
+  });
+});

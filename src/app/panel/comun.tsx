@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE, credenciales, firmaSesion } from "@/lib/panel-auth";
 import { db } from "@/lib/supabase";
-import { traerCrudos } from "@/lib/consolidacion";
+import { traerCrudos } from "@/lib/datos-panel";
 import { agregarDiario, resumir, sumarDias, type DatosCrudos, type Fila } from "@/lib/estadisticas";
 import { datosEjemplo } from "@/lib/ejemplo";
 import { chileDateKey, fromChileLocal } from "@/lib/time";
@@ -77,65 +77,41 @@ export function Advertencia({ children }: { children: React.ReactNode }) {
   return <p role="note" className="rounded-xl border border-sol bg-sol-soft px-4 py-2.5 text-sm">{children}</p>;
 }
 
-export const PESTANAS = [
-  { id: "resumen", label: "Resumen" },
-  { id: "historial", label: "Historial" },
-  { id: "contactos", label: "Contactos" },
-  { id: "configuracion", label: "Configuración" },
-] as const;
-export type Pestana = (typeof PESTANAS)[number]["id"];
-
-export function Encabezado({ pestana, ejemplo: esEjemplo, enlace }: { pestana: Pestana; ejemplo: boolean; enlace: (c: Record<string, string | undefined>) => string }) {
+/** Encabezado del panel: marca, período, Excel, datos de ejemplo, configuración y salir. */
+export function Encabezado({ dias, ejemplo: esEjemplo, enlace, enConfiguracion = false }: {
+  dias?: number; ejemplo?: boolean; enlace?: (c: Record<string, string | undefined>) => string; enConfiguracion?: boolean;
+}) {
   return (
     <header className="bg-azul-dark text-white">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-5">
-        <div className="flex items-center gap-3">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+        <Link href="/panel" className="flex items-center gap-3">
           <Marca />
           <div>
             <p className="text-lg font-bold leading-tight">Panel del hospital</p>
-            <p className="text-sm text-white/75">Uso de la plataforma e inasistencia</p>
+            <p className="text-sm text-white/75">{enConfiguracion ? "Configuración de teléfonos" : "Resultados de la plataforma"}</p>
           </div>
-        </div>
+        </Link>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          {pestana !== "configuracion" && (
-            <Link href={enlace({ ejemplo: esEjemplo ? undefined : "1" })} className="rounded-full border border-white/40 px-3 py-1.5 font-bold hover:border-sol hover:text-sol">
-              {esEjemplo ? "Ver datos reales" : "Ver con datos de ejemplo"}
-            </Link>
+          {!enConfiguracion && enlace && dias && (
+            <>
+              <nav aria-label="Período" className="flex rounded-full bg-white/10 p-1">
+                {[7, 15, 30].map((d) => (
+                  <Link key={d} href={enlace({ dias: d === 30 ? undefined : String(d) })} aria-current={d === dias ? "page" : undefined}
+                    className={`rounded-full px-3 py-1.5 font-bold ${d === dias ? "bg-sol text-ink" : "text-white hover:bg-white/10"}`}>{d} días</Link>
+                ))}
+              </nav>
+              <a href={`/panel/excel?dias=${dias}${esEjemplo ? "&ejemplo=1" : ""}`} className="rounded-full bg-white px-4 py-1.5 font-bold text-azul-dark hover:bg-sol">Descargar Excel</a>
+              <Link href={enlace({ ejemplo: esEjemplo ? undefined : "1" })} className="rounded-full border border-white/40 px-3 py-1.5 font-bold hover:border-sol hover:text-sol">
+                {esEjemplo ? "Ver datos reales" : "Ver datos de ejemplo"}
+              </Link>
+            </>
           )}
-          <Link href="/" className="rounded-full px-3 py-1.5 font-bold text-white/80 hover:text-white">Ir a la página</Link>
-          <form action={salir}><button className="rounded-full px-3 py-1.5 font-bold text-white/80 underline-offset-4 hover:underline">Salir</button></form>
+          {enConfiguracion
+            ? <Link href="/panel" className="rounded-full border border-white/40 px-3 py-1.5 font-bold hover:border-sol hover:text-sol">Volver a las estadísticas</Link>
+            : <Link href="/panel/configuracion" className="px-2 py-1.5 font-bold text-white/80 hover:text-white" title="Administrar teléfonos">Configuración</Link>}
+          <form action={salir}><button className="px-2 py-1.5 font-bold text-white/80 underline-offset-4 hover:underline">Cerrar sesión</button></form>
         </div>
       </div>
-      <nav aria-label="Secciones del panel" className="mx-auto mt-3 flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-5">
-        {PESTANAS.map((p) => (
-          <Link key={p.id} href={enlace({ tab: p.id === "resumen" ? undefined : p.id })} aria-current={p.id === pestana ? "page" : undefined}
-            className={`whitespace-nowrap rounded-t-xl px-4 py-2.5 font-bold ${p.id === pestana ? "bg-mist text-azul-dark" : "text-white/85 hover:bg-white/10"}`}>
-            {p.label}
-          </Link>
-        ))}
-      </nav>
     </header>
-  );
-}
-
-export function Filtro({ opciones, actual, enlace, etiqueta }: { opciones: { valor: string; label: string }[]; actual: string; enlace: (v: string) => string; etiqueta: string }) {
-  return (
-    <nav aria-label={etiqueta} className="flex flex-wrap gap-1 rounded-full bg-white p-1 ring-1 ring-line">
-      {opciones.map((o) => (
-        <Link key={o.valor} href={enlace(o.valor)} aria-current={o.valor === actual ? "page" : undefined}
-          className={`rounded-full px-3 py-1.5 text-sm font-bold ${o.valor === actual ? "bg-azul text-white" : "text-ink hover:bg-azul-soft"}`}>{o.label}</Link>
-      ))}
-    </nav>
-  );
-}
-
-export function Descargas({ items }: { items: { href: string; label: string }[] }) {
-  return (
-    <details className="relative">
-      <summary className="cursor-pointer list-none rounded-full bg-white px-4 py-2 text-sm font-bold ring-1 ring-line hover:ring-azul">Descargar CSV (Excel)</summary>
-      <ul className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-line bg-white p-2 text-sm shadow-lg">
-        {items.map((i) => <li key={i.href}><a href={i.href} className="block rounded-lg px-3 py-2 hover:bg-azul-soft">{i.label}</a></li>)}
-      </ul>
-    </details>
   );
 }

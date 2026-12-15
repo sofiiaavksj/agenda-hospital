@@ -16,7 +16,7 @@ Tiempo estimado: 40 minutos. Todo se hace desde el navegador con tres cuentas gr
 4. Ejecute también `supabase/migrations/20261120000000_llevar.sql` (qué debe llevar el paciente). Se puede ejecutar más de una vez sin problema.
 5. **Actualización de diciembre**, en este orden:
    1. `supabase/migrations/20261214000000_respaldo.sql`: copia las tablas a un esquema privado `respaldo`. Revise que las cantidades del resultado coincidan. Borre el respaldo dentro de 30 días con `drop schema respaldo cascade;`.
-   2. `supabase/migrations/20261214000100_panel_directores.sql`: teléfonos administrables, registro anónimo de visitas y llamadas, aviso 4 días antes e historial estadístico. Sólo agrega tablas y columnas.
+   2. `supabase/migrations/20261214000100_panel_directores.sql`: teléfonos administrables, registro anónimo de visitas y llamadas y aviso 4 días antes. Sólo agrega tablas y columnas. (Las tablas `estadisticas_diarias`, `consolidacion_dias` y `consolidaciones` quedaron sin uso: el panel no guarda historial; el hospital lo conserva descargando el Excel.)
    Si la página se publica antes de ejecutarlos, sigue funcionando: el panel avisa qué falta y se mantiene la política de borrado de 30 días.
 5. **Project Settings → API**: copie la **Project URL** y la clave **service_role**. Esta clave es secreta.
 
@@ -37,7 +37,6 @@ Esta versión no usa el sistema de cuentas de Supabase: no hay que configurar co
    | `CRON_SECRET` | otro texto aleatorio de 40 caracteres |
    | `PANEL_USER` / `PANEL_PASSWORD` | usuario y contraseña del panel |
    | `NOTIFY_PROVIDER` | `simulado` |
-   | `HISTORIAL_MESES` | (opcional) meses que se conserva el historial estadístico; sin valor, no se borra |
 
 3. **Deploy**. Si la dirección final no coincide con `APP_URL`, corríjala y use **Redeploy**.
 
